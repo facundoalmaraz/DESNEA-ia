@@ -149,6 +149,8 @@ async function main() {
   if (c.npm_audit) reasons.push(`${c.npm_audit} paquetes con vulnerabilidades (npm audit)`);
   if (c.kev) reasons.push(`${c.kev} explotadas activamente (KEV)`);
   if (c.secretos) reasons.push(`${c.secretos} secretos en el codigo`);
+  if (c.docker_vulns) reasons.push(`${c.docker_vulns} vulnerabilidades graves en la imagen Docker`);
+  if (c.docker_config) reasons.push(`${c.docker_config} malas practicas en el Dockerfile`);
   const why = bad ? 'Se activo por: ' + (reasons.join(', ') || 'hallazgos High/Critical') + '. Abri el ultimo informe para ver que actualizar.' : 'No hay hallazgos High/Critical, KEV ni secretos.';
 
   const kpi = (n, l, hot) => `<div class="card kpi ${hot && n > 0 ? 'hot' : ''}"><div class="n">${n}</div><div class="l">${l}</div></div>`;
@@ -168,6 +170,8 @@ async function main() {
       ${kpi(c.osv, 'Hallazgos (OSV.dev)', true)}
       ${kpi(c.kev, 'Explotados activamente (KEV)', true)}
       ${kpi(c.secretos, 'Secretos detectados', true)}
+      ${c.docker_vulns === undefined ? '' : kpi(c.docker_vulns, 'Vulnerabilidades en la imagen Docker (Trivy)', true)}
+      ${c.docker_config === undefined ? '' : kpi(c.docker_config, 'Malas practicas en el Dockerfile', true)}
       ${kpi(seg(last.total_ms), 'Duracion del escaneo', false)}
     </div>
     <h2>Tendencia</h2><div class="card">${chart(runs)}</div>

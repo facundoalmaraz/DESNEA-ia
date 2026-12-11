@@ -1,0 +1,20 @@
+{
+  "fecha": "2026-12-11T19:11:29.677Z",
+  "tiempos_ms": {
+    "npm_audit_ms": 517,
+    "osv_ms": 793,
+    "kev_epss_ms": 255,
+    "secretos_ms": 26
+  },
+  "total_ms": 1591,
+  "conteo": {
+    "npm_audit": 3,
+    "osv": 32,
+    "kev": 0,
+    "secretos": 1,
+    "docker_vulns": 71,
+    "docker_config": 1,
+    "docker_secretos": 0
+  },
+  "puerta_falla": true
+}
