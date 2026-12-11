@@ -94,4 +94,4 @@ En el workflow, antes del script de escaneo:
 
 `scripts/scan.mjs` lee esos dos archivos si existen y los suma al informe, al panel, al aviso de Teams y a la puerta (falla con hallazgos High o Critical). Si no existen (por ejemplo, al correr `npm run scan` en local), esa etapa se omite.
 
-Nota: la accion `aquasecurity/trivy-action` esta fijada en una version. Para uso real conviene fijarla por commit (SHA) y revisarla antes de actualizar.
+Nota: la accion `aquasecurity/trivy-action` esta fijada por commit (SHA, correspondiente a v0.36.0). Al actualizarla, revisar la nueva version antes de cambiar el SHA.
