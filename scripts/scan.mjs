@@ -203,6 +203,61 @@ const report = {
   puerta_falla: gate,
 };
 writeFileSync(join(RESULTS, 'report.json'), JSON.stringify(report, null, 2));
+
+// ---------- Informe legible (reporte.md): explica POR QUE fallo la puerta ----------
+const isGate = (s) => (SEV_RANK[s] ?? 0) >= GATE_MIN_SEVERITY;
+const auditGate = audit.filter((a) => isGate(a.severity));
+const osvGate = prioritized.filter((f) => isGate(f.severity));
+const kevHits = prioritized.filter((f) => f.kev);
+const s = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const md = [];
+md.push(`# Informe de seguridad: ${gate ? 'LA PUERTA FALLO' : 'puerta superada'}`);
+md.push(`Fecha: ${report.fecha}. Duracion total del escaneo: ${(report.total_ms / 1000).toFixed(1)} s.\n`);
+md.push('## Por que fallo');
+if (!gate) {
+  md.push('No hay severidad High/Critical, ni CVE en KEV, ni secretos. El build puede continuar.');
+} else {
+  md.push('La puerta falla si se cumple **cualquiera** de estas reglas. Las que se activaron:\n');
+  md.push('| Regla | Resultado | Activada |');
+  md.push('| --- | --- | --- |');
+  md.push(`| Dependencias con severidad High o Critical (npm audit) | ${s(auditGate.length, 'paquete', 'paquetes')} | ${auditGate.length ? 'SI' : 'no'} |`);
+  md.push(`| Hallazgos High o Critical en OSV.dev | ${s(osvGate.length, 'hallazgo', 'hallazgos')} | ${osvGate.length ? 'SI' : 'no'} |`);
+  md.push(`| CVE explotado activamente (CISA KEV) | ${s(kevHits.length, 'hallazgo', 'hallazgos')} | ${kevHits.length ? 'SI' : 'no'} |`);
+  md.push(`| Secretos en el codigo | ${s(secrets.length, 'secreto', 'secretos')} | ${secrets.length ? 'SI' : 'no'} |`);
+  md.push('');
+}
+if (auditGate.length) {
+  md.push('## Paquetes a actualizar');
+  md.push('| Paquete | Severidad | Directa | Version que lo corrige |');
+  md.push('| --- | --- | --- | --- |');
+  auditGate.forEach((a) => md.push(`| ${a.package} | ${a.severity} | ${a.direct ? 'si' : 'no'} | ${a.fixAvailable === true ? 'disponible' : a.fixAvailable || 'sin arreglo'} |`));
+  md.push('');
+}
+if (prioritized.length) {
+  md.push('## Los 10 hallazgos mas urgentes');
+  md.push('Orden: primero CISA KEV, luego EPSS (probabilidad de explotacion), luego severidad.\n');
+  md.push('| Paquete | CVE | Severidad | KEV | EPSS |');
+  md.push('| --- | --- | --- | --- | --- |');
+  prioritized.slice(0, 10).forEach((f) =>
+    md.push(`| ${f.package}@${f.version} | ${f.cves.join(', ') || f.id} | ${f.severity} | ${f.kev ? 'SI' : 'no'} | ${f.epss ? f.epss.toFixed(4) : '-'} |`),
+  );
+  md.push(`\nTotal de hallazgos: ${prioritized.length}. Detalle completo en \`osv.json\`.\n`);
+}
+if (secrets.length) {
+  md.push('## Secretos detectados');
+  md.push('| Tipo | Archivo | Linea |');
+  md.push('| --- | --- | --- |');
+  secrets.forEach((h) => md.push(`| ${h.rule} | ${h.file} | ${h.line} |`));
+  md.push('\nSi el secreto es real: revocarlo y rotarlo primero, y despues quitarlo del repo.\n');
+}
+md.push('## Que hacer');
+if (auditGate.length) md.push('1. Actualizar los paquetes de la tabla (`npm install <paquete>@<version>`) y volver a correr el escaneo.');
+if (secrets.length) md.push('2. Revocar y quitar los secretos detectados.');
+if (!gate) md.push('Nada pendiente.');
+md.push('\n## Tiempos por etapa');
+Object.entries(timings).forEach(([k, v]) => md.push(`- ${k.replace('_ms', '')}: ${v} ms`));
+writeFileSync(join(RESULTS, 'reporte.md'), md.join('\n') + '\n');
+
 console.log('== Resumen ==');
 console.log(JSON.stringify(report, null, 2));
 

@@ -60,3 +60,18 @@ hasta que se elimine el archivo.
   se reemplaza por Gitleaks o TruffleHog.
 - Los resultados cambian con el tiempo porque se publican CVE nuevos y cambia el EPSS; por eso
   cada corrida guarda la fecha en `report.json`.
+
+## Informes y donde se guardan
+
+Cada corrida genera `results/reporte.md`: explica **por que fallo la puerta** (que regla se activo y con que resultado), que paquetes actualizar y a que version, los hallazgos mas urgentes y los secretos detectados.
+
+En GitHub Actions el informe queda en cuatro lugares:
+
+| Lugar | Contenido | Duracion |
+| --- | --- | --- |
+| Resumen del run (pestana Actions) | `reporte.md` a la vista | Mientras exista el run |
+| Artifact `resultados-seguridad-<run>` | Todos los archivos de `results/` | 90 dias |
+| Rama `security-reports` | Una carpeta `reportes/<fecha>_<commit>/` por corrida, con `INDEX.md` como historial | Permanente |
+| Issue automatico | Copia de `reporte.md` cuando la puerta falla | Permanente |
+
+La rama `security-reports` no dispara el escaneo (el workflow la ignora), para evitar un bucle.

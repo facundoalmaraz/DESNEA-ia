@@ -2,13 +2,15 @@ name: security-scan
 
 on:
   push:
+    branches-ignore:
+      - security-reports   # la rama de archivo no debe disparar el escaneo (evita un bucle)
   pull_request:
   schedule:
     - cron: '0 11 * * *'   # todos los dias 11:00 UTC
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write   # para archivar informes en la rama security-reports
   issues: write
 
 jobs:
@@ -20,25 +22,70 @@ jobs:
         with:
           node-version: 22
       - run: npm ci --ignore-scripts
+
       - name: Escaneo (dependencias, KEV/EPSS, secretos)
         id: scan
         run: npm run scan
         continue-on-error: true
+
+      # 1) Explicacion visible en la pestana del run
+      - name: Publicar informe en el resumen del run
+        if: always()
+        run: |
+          if [ -f results/reporte.md ]; then cat results/reporte.md >> "$GITHUB_STEP_SUMMARY"; fi
+
+      # 2) Descarga temporal (90 dias) desde el propio run
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: resultados-seguridad
+          name: resultados-seguridad-${{ github.run_id }}
           path: results/
-      - name: Avisar con un issue si la puerta falla
+          retention-days: 90
+
+      # 3) Archivo permanente con historial: rama security-reports, una carpeta por corrida
+      - name: Archivar informe en la rama security-reports
+        if: always() && github.event_name != 'pull_request' && hashFiles('results/report.json') != ''
+        run: |
+          STAMP=$(date -u +%Y-%m-%d_%H%M)
+          DEST="reportes/${STAMP}_${GITHUB_SHA::7}"
+          ESTADO=$(node -p "require('./results/report.json').puerta_falla ? 'FALLA' : 'OK'")
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin security-reports || true
+          if git rev-parse --verify origin/security-reports >/dev/null 2>&1; then
+            git worktree add -B security-reports ../archivo origin/security-reports
+          else
+            git worktree add --detach ../archivo
+            git -C ../archivo checkout --orphan security-reports
+            git -C ../archivo rm -rf --quiet .
+          fi
+          mkdir -p "../archivo/${DEST}"
+          cp results/* "../archivo/${DEST}/"
+          if [ ! -f ../archivo/INDEX.md ]; then
+            printf '# Historial de informes de seguridad\n\n| Fecha (UTC) | Commit | Puerta | Informe |\n| --- | --- | --- | --- |\n' > ../archivo/INDEX.md
+          fi
+          echo "| ${STAMP} | ${GITHUB_SHA::7} | ${ESTADO} | [reporte](${DEST}/reporte.md) |" >> ../archivo/INDEX.md
+          cd ../archivo
+          git add -A
+          git commit -m "Informe ${STAMP} (${ESTADO})"
+          git push origin security-reports
+
+      # 4) Aviso con la explicacion completa
+      - name: Abrir issue si la puerta falla
         if: steps.scan.outcome == 'failure' && github.event_name != 'pull_request'
         uses: actions/github-script@v7
         with:
           script: |
-            const report = require('fs').readFileSync('results/report.json', 'utf8');
+            const fs = require('fs');
+            const reporte = fs.existsSync('results/reporte.md') ? fs.readFileSync('results/reporte.md', 'utf8') : 'No se genero el informe.';
+            const base = context.serverUrl + '/' + context.repo.owner + '/' + context.repo.repo;
             await github.rest.issues.create({
               ...context.repo,
               title: 'Alerta de seguridad: la puerta fallo (' + new Date().toISOString().slice(0, 10) + ')',
-              body: 'El escaneo automatico encontro hallazgos High/Critical, KEV o secretos.\n\n```json\n' + report + '\n```\nDetalle en los artifacts del run: ' + context.serverUrl + '/' + context.repo.owner + '/' + context.repo.repo + '/actions/runs/' + context.runId,
+              body: reporte + '\n\n---\nRun: ' + base + '/actions/runs/' + context.runId +
+                '\nHistorial de informes: ' + base + '/tree/security-reports',
             });
+
       - name: Fallar el build si la puerta fallo
         if: steps.scan.outcome == 'failure'
         run: exit 1
