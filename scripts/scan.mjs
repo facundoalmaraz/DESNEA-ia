@@ -158,6 +158,39 @@ function runSecrets() {
   return hits;
 }
 
+// ---------- 5) Docker: resultados de Trivy (los genera el workflow antes de este script) ----------
+// results/trivy-image.json  -> vulnerabilidades y secretos dentro de la imagen
+// results/trivy-config.json -> malas practicas en el Dockerfile
+// Si esos archivos no existen (por ejemplo, al correr el script en local), esta etapa se omite.
+function readTrivy() {
+  const load = (f) => {
+    try {
+      return JSON.parse(readFileSync(join(RESULTS, f), 'utf8'));
+    } catch {
+      return null;
+    }
+  };
+  const img = load('trivy-image.json');
+  const cfg = load('trivy-config.json');
+  const sev = (x) => String(x ?? 'UNKNOWN').toUpperCase();
+  const vulns = [];
+  const secretsImg = [];
+  const misconf = [];
+  for (const r of img?.Results ?? []) {
+    (r.Vulnerabilities ?? []).forEach((v) =>
+      vulns.push({ target: r.Target, package: v.PkgName, version: v.InstalledVersion, fixed: v.FixedVersion ?? '', id: v.VulnerabilityID, severity: sev(v.Severity) }),
+    );
+    (r.Secrets ?? []).forEach((x) => secretsImg.push({ target: r.Target, rule: x.Title ?? x.RuleID, severity: sev(x.Severity) }));
+  }
+  for (const r of cfg?.Results ?? []) {
+    (r.Misconfigurations ?? [])
+      .filter((m) => !m.Status || m.Status === 'FAIL')
+      .forEach((m) => misconf.push({ target: r.Target, id: m.ID ?? m.AVDID, title: m.Title, severity: sev(m.Severity) }));
+  }
+  vulns.sort((a, b) => (SEV_RANK[b.severity] ?? 0) - (SEV_RANK[a.severity] ?? 0));
+  return { present: Boolean(img || cfg), vulns, secretsImg, misconf };
+}
+
 // ---------- Ejecucion ----------
 const audit = await timed('npm_audit_ms', async () => runNpmAudit());
 const osv = await timed('osv_ms', runOsv).catch((e) => {
@@ -166,6 +199,7 @@ const osv = await timed('osv_ms', runOsv).catch((e) => {
 });
 const prioritized = await timed('kev_epss_ms', () => enrich(osv));
 const secrets = await timed('secretos_ms', async () => runSecrets());
+const docker = readTrivy();
 
 console.log('\n== npm audit ==');
 console.table(audit.map((a) => ({ paquete: a.package, severidad: a.severity, directa: a.direct, arreglo: a.fixAvailable })));
@@ -188,7 +222,10 @@ secrets.length ? console.table(secrets) : console.log('Ninguno');
 const gate =
   audit.some((a) => (SEV_RANK[a.severity] ?? 0) >= GATE_MIN_SEVERITY) ||
   prioritized.some((f) => f.kev || (SEV_RANK[f.severity] ?? 0) >= GATE_MIN_SEVERITY) ||
-  secrets.length > 0;
+  secrets.length > 0 ||
+  docker.vulns.length > 0 ||
+  docker.secretsImg.length > 0 ||
+  docker.misconf.length > 0; // Trivy ya viene filtrado a HIGH y CRITICAL desde el workflow
 
 const report = {
   fecha: new Date().toISOString(),
@@ -199,6 +236,11 @@ const report = {
     osv: osv.length,
     kev: prioritized.filter((f) => f.kev).length,
     secretos: secrets.length,
+    ...(docker.present && {
+      docker_vulns: docker.vulns.length,
+      docker_config: docker.misconf.length,
+      docker_secretos: docker.secretsImg.length,
+    }),
   },
   puerta_falla: gate,
 };
@@ -224,7 +266,37 @@ if (!gate) {
   md.push(`| Hallazgos High o Critical en OSV.dev | ${s(osvGate.length, 'hallazgo', 'hallazgos')} | ${osvGate.length ? 'SI' : 'no'} |`);
   md.push(`| CVE explotado activamente (CISA KEV) | ${s(kevHits.length, 'hallazgo', 'hallazgos')} | ${kevHits.length ? 'SI' : 'no'} |`);
   md.push(`| Secretos en el codigo | ${s(secrets.length, 'secreto', 'secretos')} | ${secrets.length ? 'SI' : 'no'} |`);
+  if (docker.present) {
+    md.push(`| Imagen Docker: vulnerabilidades High o Critical (Trivy) | ${s(docker.vulns.length, 'hallazgo', 'hallazgos')} | ${docker.vulns.length ? 'SI' : 'no'} |`);
+    md.push(`| Imagen Docker: secretos dentro de la imagen | ${s(docker.secretsImg.length, 'secreto', 'secretos')} | ${docker.secretsImg.length ? 'SI' : 'no'} |`);
+    md.push(`| Dockerfile: malas practicas High o Critical | ${s(docker.misconf.length, 'hallazgo', 'hallazgos')} | ${docker.misconf.length ? 'SI' : 'no'} |`);
+  }
   md.push('');
+}
+if (docker.present) {
+  md.push('## Docker');
+  if (docker.misconf.length) {
+    md.push('### Dockerfile: que corregir');
+    md.push('| Regla | Severidad | Problema |');
+    md.push('| --- | --- | --- |');
+    docker.misconf.forEach((m) => md.push(`| ${m.id} | ${m.severity} | ${m.title} |`));
+    md.push('');
+  }
+  if (docker.vulns.length) {
+    md.push('### Imagen: los 10 hallazgos mas graves');
+    md.push('| Paquete | CVE | Severidad | Version que lo corrige |');
+    md.push('| --- | --- | --- | --- |');
+    docker.vulns.slice(0, 10).forEach((v) => md.push(`| ${v.package}@${v.version} | ${v.id} | ${v.severity} | ${v.fixed || 'sin arreglo'} |`));
+    md.push(`\nTotal High/Critical en la imagen: ${docker.vulns.length}. Suelen venir de la imagen base: actualizar la etiqueta de \`FROM\` es lo primero que se prueba.\n`);
+  }
+  if (docker.secretsImg.length) {
+    md.push('### Secretos dentro de la imagen');
+    md.push('| Tipo | Archivo |');
+    md.push('| --- | --- |');
+    docker.secretsImg.forEach((x) => md.push(`| ${x.rule} | ${x.target} |`));
+    md.push('');
+  }
+  if (!docker.vulns.length && !docker.misconf.length && !docker.secretsImg.length) md.push('Sin hallazgos High o Critical en la imagen ni en el Dockerfile.\n');
 }
 if (auditGate.length) {
   md.push('## Paquetes a actualizar');
@@ -253,6 +325,8 @@ if (secrets.length) {
 md.push('## Que hacer');
 if (auditGate.length) md.push('1. Actualizar los paquetes de la tabla (`npm install <paquete>@<version>`) y volver a correr el escaneo.');
 if (secrets.length) md.push('2. Revocar y quitar los secretos detectados.');
+if (docker.misconf.length) md.push('3. Corregir el Dockerfile segun la tabla (por ejemplo, agregar `USER` para no correr como root).');
+if (docker.vulns.length) md.push('4. Actualizar la imagen base (`FROM`) a una version vigente y reconstruir la imagen.');
 if (!gate) md.push('Nada pendiente.');
 md.push('\n## Tiempos por etapa');
 Object.entries(timings).forEach(([k, v]) => md.push(`- ${k.replace('_ms', '')}: ${v} ms`));

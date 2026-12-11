@@ -82,3 +82,16 @@ La rama `security-reports` no dispara el escaneo (el workflow la ignora), para e
 
 Activarlo una sola vez: **Settings -> Pages -> Source: Deploy from a branch -> Branch: `security-reports` / `(root)`**.
 La direccion queda en `https://<usuario>.github.io/DESNEA-ia/` (no hace falta ningun servidor).
+
+## Docker (Trivy)
+
+El repo incluye un `Dockerfile` de prueba con problemas a proposito: base vieja (`node:16-alpine`), corre como root y copia `.env.test` dentro de la imagen.
+
+En el workflow, antes del script de escaneo:
+1. Se construye la imagen (`docker build`).
+2. **Trivy** la analiza: vulnerabilidades y secretos dentro de la imagen (`results/trivy-image.json`).
+3. **Trivy** revisa el `Dockerfile`: malas practicas (`results/trivy-config.json`).
+
+`scripts/scan.mjs` lee esos dos archivos si existen y los suma al informe, al panel, al aviso de Teams y a la puerta (falla con hallazgos High o Critical). Si no existen (por ejemplo, al correr `npm run scan` en local), esa etapa se omite.
+
+Nota: la accion `aquasecurity/trivy-action` esta fijada en una version. Para uso real conviene fijarla por commit (SHA) y revisarla antes de actualizar.

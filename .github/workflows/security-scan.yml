@@ -23,7 +23,35 @@ jobs:
           node-version: 22
       - run: npm ci --ignore-scripts
 
-      - name: Escaneo (dependencias, KEV/EPSS, secretos)
+      # Docker: se construye la imagen de prueba y Trivy la analiza ANTES del script,
+      # que despues integra los resultados en el informe y en la puerta.
+      - name: Preparar carpeta de resultados
+        run: mkdir -p results
+
+      - name: Construir la imagen Docker de prueba
+        run: docker build -t exp-sca:scan .
+
+      - name: Trivy, imagen (vulnerabilidades y secretos)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: exp-sca:scan
+          scanners: vuln,secret
+          severity: HIGH,CRITICAL
+          format: json
+          output: results/trivy-image.json
+          exit-code: '0'
+
+      - name: Trivy, Dockerfile (malas practicas)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: config
+          scan-ref: .
+          severity: HIGH,CRITICAL
+          format: json
+          output: results/trivy-config.json
+          exit-code: '0'
+
+      - name: Escaneo (dependencias, KEV/EPSS, secretos, Docker)
         id: scan
         run: npm run scan
         continue-on-error: true
@@ -105,6 +133,8 @@ jobs:
           if (c.npm_audit) motivos.push(`${c.npm_audit} paquetes con vulnerabilidades (npm audit)`);
           if (c.kev) motivos.push(`${c.kev} hallazgos explotados activamente (KEV)`);
           if (c.secretos) motivos.push(`${c.secretos} ${c.secretos === 1 ? 'secreto' : 'secretos'} en el código`);
+          if (c.docker_vulns) motivos.push(`${c.docker_vulns} vulnerabilidades High o Critical en la imagen Docker`);
+          if (c.docker_config) motivos.push(`${c.docker_config} malas practicas en el Dockerfile`);
           console.log(JSON.stringify({
             type: 'message',
             attachments: [{
