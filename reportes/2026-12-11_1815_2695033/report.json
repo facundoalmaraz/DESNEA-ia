@@ -1,0 +1,17 @@
+{
+  "fecha": "2026-12-11T18:15:01.070Z",
+  "tiempos_ms": {
+    "npm_audit_ms": 422,
+    "osv_ms": 1181,
+    "kev_epss_ms": 322,
+    "secretos_ms": 2
+  },
+  "total_ms": 1927,
+  "conteo": {
+    "npm_audit": 3,
+    "osv": 32,
+    "kev": 0,
+    "secretos": 1
+  },
+  "puerta_falla": true
+}
