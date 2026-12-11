@@ -17,5 +17,24 @@
   "puerta_falla": true,
   "commit": "f97dc5b",
   "carpeta": "reportes/2026-12-11_1819_f97dc5b"
+ },
+ {
+  "fecha": "2026-12-11T18:51:39.502Z",
+  "tiempos_ms": {
+   "npm_audit_ms": 337,
+   "osv_ms": 6790,
+   "kev_epss_ms": 511,
+   "secretos_ms": 1
+  },
+  "total_ms": 7639,
+  "conteo": {
+   "npm_audit": 3,
+   "osv": 32,
+   "kev": 0,
+   "secretos": 1
+  },
+  "puerta_falla": true,
+  "commit": "0c4c13d",
+  "carpeta": "reportes/2026-12-11_1851_0c4c13d"
  }
 ]
