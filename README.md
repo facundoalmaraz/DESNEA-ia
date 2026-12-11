@@ -75,3 +75,10 @@ En GitHub Actions el informe queda en cuatro lugares:
 | Issue automatico | Copia de `reporte.md` cuando la puerta falla | Permanente |
 
 La rama `security-reports` no dispara el escaneo (el workflow la ignora), para evitar un bucle.
+
+## Panel web (GitHub Pages)
+
+`dashboard/index.html` es un panel estatico sin dependencias: estado de la puerta, contadores, grafico de tendencia, historial de corridas y cada informe renderizado. El workflow lo copia a la rama `security-reports` junto con `data.json` (una entrada por corrida), y GitHub Pages lo publica.
+
+Activarlo una sola vez: **Settings -> Pages -> Source: Deploy from a branch -> Branch: `security-reports` / `(root)`**.
+La direccion queda en `https://<usuario>.github.io/DESNEA-ia/` (no hace falta ningun servidor).

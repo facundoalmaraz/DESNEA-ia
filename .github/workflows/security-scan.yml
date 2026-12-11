@@ -65,6 +65,10 @@ jobs:
             printf '# Historial de informes de seguridad\n\n| Fecha (UTC) | Commit | Puerta | Informe |\n| --- | --- | --- | --- |\n' > ../archivo/INDEX.md
           fi
           echo "| ${STAMP} | ${GITHUB_SHA::7} | ${ESTADO} | [reporte](${DEST}/reporte.md) |" >> ../archivo/INDEX.md
+          # Datos y panel web (GitHub Pages sirve esta rama)
+          DEST="$DEST" node -e "const fs=require('fs');const f='../archivo/data.json';const d=fs.existsSync(f)?JSON.parse(fs.readFileSync(f,'utf8')):[];const r=JSON.parse(fs.readFileSync('results/report.json','utf8'));d.push({...r,commit:process.env.GITHUB_SHA.slice(0,7),carpeta:process.env.DEST});fs.writeFileSync(f,JSON.stringify(d,null,1));"
+          cp dashboard/index.html ../archivo/index.html
+          touch ../archivo/.nojekyll
           cd ../archivo
           git add -A
           git commit -m "Informe ${STAMP} (${ESTADO})"
