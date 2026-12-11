@@ -58,5 +58,27 @@
   "puerta_falla": true,
   "commit": "adbc72f",
   "carpeta": "reportes/2026-12-11_1911_adbc72f"
+ },
+ {
+  "fecha": "2026-12-11T21:15:09.931Z",
+  "tiempos_ms": {
+   "npm_audit_ms": 444,
+   "osv_ms": 5109,
+   "kev_epss_ms": 231,
+   "secretos_ms": 28
+  },
+  "total_ms": 5812,
+  "conteo": {
+   "npm_audit": 3,
+   "osv": 32,
+   "kev": 0,
+   "secretos": 1,
+   "docker_vulns": 71,
+   "docker_config": 1,
+   "docker_secretos": 0
+  },
+  "puerta_falla": true,
+  "commit": "adbc72f",
+  "carpeta": "reportes/2026-12-11_2115_adbc72f"
  }
 ]

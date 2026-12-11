@@ -1,0 +1,53 @@
+{
+  "SchemaVersion": 2,
+  "Trivy": {
+    "Version": "0.70.0"
+  },
+  "ReportID": "01a266f5-a386-7332-8d80-4ec5a891f286",
+  "CreatedAt": "2026-12-11T21:15:03.942212355Z",
+  "ArtifactID": "sha256:97677277219144936ef2a858549c29c8fc955140e82d45642edd2ea0445c5760",
+  "ArtifactName": ".",
+  "ArtifactType": "repository",
+  "Metadata": {
+    "RepoURL": "https://github.com/facundoalmaraz/DESNEA-ia",
+    "Branch": "master",
+    "Commit": "adbc72fae93c0cc99f27f41461a5217fff13c2b3",
+    "CommitMsg": "Corrige la version de trivy-action: fija el commit de v0.36.0\n\nLa etiqueta 0.28.0 no existe (las etiquetas llevan prefijo v).\n\nCo-Authored-By: Claude Sonnet 5.5 \u003cnoreply@anthropic.com\u003e",
+    "Author": "Facundo Almaraz \u003cfalmaraz@desarrollosnea.com\u003e",
+    "Committer": "Facundo Almaraz \u003cfalmaraz@desarrollosnea.com\u003e"
+  },
+  "Results": [
+    {
+      "Target": "Dockerfile",
+      "Class": "config",
+      "Type": "dockerfile",
+      "MisconfSummary": {
+        "Successes": 19,
+        "Failures": 1
+      },
+      "Misconfigurations": [
+        {
+          "Type": "Dockerfile Security Check",
+          "ID": "DS-0002",
+          "Title": "Image user should not be 'root'",
+          "Description": "Running containers with 'root' user can lead to a container escape situation. It is a best practice to run containers as non-root users, which can be done by adding a 'USER' statement to the Dockerfile.",
+          "Message": "Specify at least 1 USER command in Dockerfile with non-root user as argument",
+          "Namespace": "builtin.dockerfile.DS002",
+          "Query": "data.builtin.dockerfile.DS002.deny",
+          "Resolution": "Add 'USER \u003cnon root user name\u003e' line to the Dockerfile",
+          "Severity": "HIGH",
+          "PrimaryURL": "https://avd.aquasec.com/misconfig/ds-0002",
+          "References": [
+            "https://docs.docker.com/develop/develop-images/dockerfile_best-practices/",
+            "https://avd.aquasec.com/misconfig/ds-0002"
+          ],
+          "Status": "FAIL",
+          "CauseMetadata": {
+            "Provider": "Dockerfile",
+            "Service": "general"
+          }
+        }
+      ]
+    }
+  ]
+}
