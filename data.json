@@ -1,0 +1,21 @@
+[
+ {
+  "fecha": "2026-12-11T18:19:45.273Z",
+  "tiempos_ms": {
+   "npm_audit_ms": 436,
+   "osv_ms": 795,
+   "kev_epss_ms": 280,
+   "secretos_ms": 2
+  },
+  "total_ms": 1513,
+  "conteo": {
+   "npm_audit": 3,
+   "osv": 32,
+   "kev": 0,
+   "secretos": 1
+  },
+  "puerta_falla": true,
+  "commit": "f97dc5b",
+  "carpeta": "reportes/2026-12-11_1819_f97dc5b"
+ }
+]

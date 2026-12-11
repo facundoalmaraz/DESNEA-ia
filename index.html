@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panel de seguridad</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --ink: #1b1f24; --muted: #6a737d; --line: #e3e6ea;
+    --ok: #1a7f37; --ok-bg: #dafbe1; --bad: #cf222e; --bad-bg: #ffebe9; --accent: #0969da;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d1117; --card: #161b22; --ink: #e6edf3; --muted: #8b949e; --line: #30363d;
+      --ok: #3fb950; --ok-bg: #12261a; --bad: #f85149; --bad-bg: #2d1416; --accent: #58a6ff;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+  main { max-width: 980px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 22px; margin: 0; }
+  .sub { color: var(--muted); margin: 4px 0 20px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .status { display: flex; align-items: center; gap: 16px; padding: 18px 20px; }
+  .status.ok { background: var(--ok-bg); border-color: var(--ok); }
+  .status.bad { background: var(--bad-bg); border-color: var(--bad); }
+  .status .big { font-size: 20px; font-weight: 700; }
+  .status.ok .big { color: var(--ok); }
+  .status.bad .big { color: var(--bad); }
+  .status .why { color: var(--muted); font-size: 14px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 16px 0; }
+  .kpi .n { font-size: 28px; font-weight: 700; }
+  .kpi .l { color: var(--muted); font-size: 13px; }
+  .kpi.hot .n { color: var(--bad); }
+  h2 { font-size: 16px; margin: 28px 0 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 12px; font-weight: 600; }
+  .badge.ok { background: var(--ok-bg); color: var(--ok); }
+  .badge.bad { background: var(--bad-bg); color: var(--bad); }
+  button.link { background: none; border: 0; color: var(--accent); cursor: pointer; font: inherit; padding: 0; }
+  button.link:hover { text-decoration: underline; }
+  #detail { margin-top: 12px; display: none; }
+  #detail .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  #detail h1, #detail h2 { margin: 16px 0 8px; }
+  #detail h1 { font-size: 18px; } #detail h2 { font-size: 15px; }
+  #detail code { background: var(--bg); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+  #detail table { margin: 8px 0; }
+  .scroll { overflow-x: auto; }
+  .empty { text-align: center; color: var(--muted); padding: 40px 16px; }
+  svg text { fill: var(--muted); font-size: 11px; }
+  .legend { display: flex; gap: 16px; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Panel de seguridad</h1>
+  <p class="sub" id="sub">Cargando informes...</p>
+  <div id="app"></div>
+  <div id="detail" class="card"></div>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const fmtDate = (iso) => new Date(iso).toLocaleString('es-AR', { dateStyle: 'medium', timeStyle: 'short' });
+const seg = (ms) => (ms / 1000).toFixed(1) + ' s';
+
+// Markdown minimo: titulos, tablas, listas, negrita y codigo (suficiente para reporte.md)
+function md(src) {
+  const inline = (t) => esc(t).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+  const lines = src.split(/\r?\n/);
+  let out = '', i = 0;
+  while (i < lines.length) {
+    const l = lines[i];
+    if (/^# /.test(l)) { out += `<h1>${inline(l.slice(2))}</h1>`; i++; }
+    else if (/^## /.test(l)) { out += `<h2>${inline(l.slice(3))}</h2>`; i++; }
+    else if (l.startsWith('|')) {
+      const rows = [];
+      while (i < lines.length && lines[i].startsWith('|')) rows.push(lines[i++]);
+      const cells = (r) => r.split('|').slice(1, -1).map((c) => c.trim());
+      out += '<div class="scroll"><table><tr>' + cells(rows[0]).map((c) => `<th>${inline(c)}</th>`).join('') + '</tr>';
+      rows.slice(2).forEach((r) => (out += '<tr>' + cells(r).map((c) => `<td>${inline(c)}</td>`).join('') + '</tr>'));
+      out += '</table></div>';
+    } else if (/^\d+\. /.test(l)) {
+      out += '<ol>';
+      while (i < lines.length && /^\d+\. /.test(lines[i])) out += `<li>${inline(lines[i++].replace(/^\d+\. /, ''))}</li>`;
+      out += '</ol>';
+    } else if (/^- /.test(l)) {
+      out += '<ul>';
+      while (i < lines.length && /^- /.test(lines[i])) out += `<li>${inline(lines[i++].slice(2))}</li>`;
+      out += '</ul>';
+    } else if (l.trim()) { out += `<p>${inline(l)}</p>`; i++; }
+    else i++;
+  }
+  return out;
+}
+
+// Grafico de tendencia (SVG): hallazgos OSV y secretos por corrida
+function chart(runs) {
+  const W = 900, H = 200, L = 36, R = 12, T = 12, B = 28;
+  const pts = runs.slice(-30);
+  const max = Math.max(1, ...pts.map((r) => Math.max(r.conteo.osv, r.conteo.secretos)));
+  const x = (i) => L + (pts.length === 1 ? (W - L - R) / 2 : (i * (W - L - R)) / (pts.length - 1));
+  const y = (v) => T + (H - T - B) * (1 - v / max);
+  const line = (key, color) =>
+    `<polyline fill="none" stroke="${color}" stroke-width="2" points="${pts.map((r, i) => `${x(i)},${y(r.conteo[key])}`).join(' ')}"/>` +
+    pts.map((r, i) => `<circle cx="${x(i)}" cy="${y(r.conteo[key])}" r="3.5" fill="${color}"><title>${esc(fmtDate(r.fecha))}: ${r.conteo[key]}</title></circle>`).join('');
+  const grid = [0, 0.5, 1].map((f) => `<line x1="${L}" x2="${W - R}" y1="${y(max * f)}" y2="${y(max * f)}" stroke="var(--line)"/><text x="${L - 6}" y="${y(max * f) + 4}" text-anchor="end">${Math.round(max * f)}</text>`).join('');
+  const first = `<text x="${L}" y="${H - 8}">${esc(new Date(pts[0].fecha).toLocaleDateString('es-AR'))}</text>`;
+  const last = pts.length > 1 ? `<text x="${W - R}" y="${H - 8}" text-anchor="end">${esc(new Date(pts.at(-1).fecha).toLocaleDateString('es-AR'))}</text>` : '';
+  return `<div class="legend"><span><i style="background:#cf222e"></i>Hallazgos en dependencias (OSV)</span><span><i style="background:#0969da"></i>Secretos</span></div>
+    <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Tendencia de hallazgos por corrida">${grid}${line('osv', '#cf222e')}${line('secretos', '#0969da')}${first}${last}</svg>`;
+}
+
+async function showReport(run) {
+  const box = $('detail');
+  box.style.display = 'block';
+  box.innerHTML = '<div class="top"><b>Informe</b><button class="link" id="close">Cerrar</button></div><p class="sub">Cargando...</p>';
+  $('close').onclick = () => (box.style.display = 'none');
+  try {
+    const r = await fetch(`${run.carpeta}/reporte.md`);
+    if (!r.ok) throw new Error(r.status);
+    box.innerHTML = '<div class="top"><b>Informe de ' + esc(fmtDate(run.fecha)) + '</b><button class="link" id="close">Cerrar</button></div>' + md(await r.text());
+    $('close').onclick = () => (box.style.display = 'none');
+  } catch (e) {
+    box.innerHTML = '<p class="empty">No se pudo cargar el informe.</p>';
+  }
+  box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+async function main() {
+  let runs;
+  try {
+    runs = await (await fetch('data.json', { cache: 'no-store' })).json();
+  } catch (e) {
+    $('sub').textContent = '';
+    $('app').innerHTML = '<div class="card empty">Todavia no hay informes. Se generan cuando corre el workflow <b>security-scan</b>.</div>';
+    return;
+  }
+  runs.sort((a, b) => new Date(a.fecha) - new Date(b.fecha));
+  const last = runs.at(-1), c = last.conteo, bad = last.puerta_falla;
+  $('sub').textContent = `Ultima corrida: ${fmtDate(last.fecha)} · commit ${last.commit} · ${runs.length} ${runs.length === 1 ? 'informe' : 'informes'} guardados`;
+
+  const reasons = [];
+  if (c.npm_audit) reasons.push(`${c.npm_audit} paquetes con vulnerabilidades (npm audit)`);
+  if (c.kev) reasons.push(`${c.kev} explotadas activamente (KEV)`);
+  if (c.secretos) reasons.push(`${c.secretos} secretos en el codigo`);
+  const why = bad ? 'Se activo por: ' + (reasons.join(', ') || 'hallazgos High/Critical') + '. Abri el ultimo informe para ver que actualizar.' : 'No hay hallazgos High/Critical, KEV ni secretos.';
+
+  const kpi = (n, l, hot) => `<div class="card kpi ${hot && n > 0 ? 'hot' : ''}"><div class="n">${n}</div><div class="l">${l}</div></div>`;
+  const rows = runs.slice().reverse().map((r, idx) => `<tr>
+      <td>${esc(fmtDate(r.fecha))}</td><td><code>${esc(r.commit)}</code></td>
+      <td><span class="badge ${r.puerta_falla ? 'bad' : 'ok'}">${r.puerta_falla ? 'FALLA' : 'OK'}</span></td>
+      <td class="num">${r.conteo.npm_audit}</td><td class="num">${r.conteo.osv}</td><td class="num">${r.conteo.kev}</td><td class="num">${r.conteo.secretos}</td>
+      <td class="num">${seg(r.total_ms)}</td><td><button class="link" data-i="${idx}">Ver informe</button></td></tr>`).join('');
+
+  $('app').innerHTML = `
+    <div class="card status ${bad ? 'bad' : 'ok'}">
+      <div><div class="big">Puerta: ${bad ? 'FALLA' : 'OK'}</div><div class="why">${esc(why)}</div></div>
+      <div style="margin-left:auto"><button class="link" id="openLast">Ver ultimo informe</button></div>
+    </div>
+    <div class="kpis">
+      ${kpi(c.npm_audit, 'Paquetes vulnerables (npm audit)', true)}
+      ${kpi(c.osv, 'Hallazgos (OSV.dev)', true)}
+      ${kpi(c.kev, 'Explotados activamente (KEV)', true)}
+      ${kpi(c.secretos, 'Secretos detectados', true)}
+      ${kpi(seg(last.total_ms), 'Duracion del escaneo', false)}
+    </div>
+    <h2>Tendencia</h2><div class="card">${chart(runs)}</div>
+    <h2>Historial</h2>
+    <div class="card scroll"><table>
+      <tr><th>Fecha</th><th>Commit</th><th>Puerta</th><th class="num">npm audit</th><th class="num">OSV</th><th class="num">KEV</th><th class="num">Secretos</th><th class="num">Duracion</th><th></th></tr>
+      ${rows}</table></div>`;
+
+  const hist = runs.slice().reverse();
+  document.querySelectorAll('button[data-i]').forEach((b) => (b.onclick = () => showReport(hist[+b.dataset.i])));
+  $('openLast').onclick = () => showReport(last);
+}
+main();
+</script>
+</body>
+</html>
