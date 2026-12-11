@@ -1,0 +1,14 @@
+{
+  "name": "exp-sca",
+  "version": "1.0.0",
+  "description": "Proyecto de prueba: escaneo automatico de dependencias y secretos",
+  "private": true,
+  "scripts": {
+    "scan": "node scripts/scan.mjs"
+  },
+  "dependencies": {
+    "axios": "0.21.0",
+    "lodash": "4.17.15",
+    "minimist": "1.2.0"
+  }
+}
