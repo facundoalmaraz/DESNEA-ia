@@ -90,6 +90,45 @@ jobs:
                 '\nHistorial de informes: ' + base + '/tree/security-reports',
             });
 
+      # 5) Aviso a Teams (requiere el secreto TEAMS_WEBHOOK_URL; si no existe, se omite)
+      - name: Avisar a Teams si la puerta falla
+        if: steps.scan.outcome == 'failure' && github.event_name != 'pull_request'
+        env:
+          TEAMS_WEBHOOK_URL: ${{ secrets.TEAMS_WEBHOOK_URL }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          PANEL_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+        run: |
+          if [ -z "$TEAMS_WEBHOOK_URL" ]; then echo "Sin webhook de Teams configurado: se omite el aviso"; exit 0; fi
+          node <<'EOF' > payload.json
+          const c = require('./results/report.json').conteo;
+          const motivos = [];
+          if (c.npm_audit) motivos.push(`${c.npm_audit} paquetes con vulnerabilidades (npm audit)`);
+          if (c.kev) motivos.push(`${c.kev} hallazgos explotados activamente (KEV)`);
+          if (c.secretos) motivos.push(`${c.secretos} ${c.secretos === 1 ? 'secreto' : 'secretos'} en el código`);
+          console.log(JSON.stringify({
+            type: 'message',
+            attachments: [{
+              contentType: 'application/vnd.microsoft.card.adaptive',
+              content: {
+                $schema: 'http://adaptivecards.io/schemas/adaptive-card.json',
+                type: 'AdaptiveCard',
+                version: '1.4',
+                body: [
+                  { type: 'TextBlock', size: 'Large', weight: 'Bolder', text: 'Alerta de seguridad: la puerta falló' },
+                  { type: 'TextBlock', wrap: true, text: 'Motivo: ' + (motivos.join(', ') || 'hallazgos High o Critical') },
+                  { type: 'TextBlock', wrap: true, isSubtle: true, text: `Hallazgos totales en OSV: ${c.osv}` }
+                ],
+                actions: [
+                  { type: 'Action.OpenUrl', title: 'Ver el run', url: process.env.RUN_URL },
+                  { type: 'Action.OpenUrl', title: 'Abrir el panel', url: process.env.PANEL_URL }
+                ]
+              }
+            }]
+          }));
+          EOF
+          curl -sS -f -X POST -H "Content-Type: application/json" -d @payload.json "$TEAMS_WEBHOOK_URL"
+        continue-on-error: true
+
       - name: Fallar el build si la puerta fallo
         if: steps.scan.outcome == 'failure'
         run: exit 1
